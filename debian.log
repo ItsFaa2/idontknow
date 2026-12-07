@@ -1,0 +1,348 @@
+зд[??root@debian:~/kernel-source/cactus]
+юд# nl -ba drivers/misc/mediatek/btif/common/btif_plat.c | sed -n '1325,1405p'
+  1325  #if !(NEW_TX_HANDLING_SUPPORT)
+  1326
+  1327  static bool _btif_is_tx_allow(struct _MTK_BTIF_INFO_STR_ *p_btif)
+  1328  {
+  1329  /*Chaozhong: To be implement*/
+  1330          bool b_ret = false;
+  1331          unsigned long base = p_btif->base;
+  1332          unsigned int lsr = 0;
+  1333
+  1334  /*read LSR and check THER or TEMT, either one is 1 means can accept tx data*/
+  1335          lsr = BTIF_READ32(BTIF_LSR(base));
+  1336          b_ret = (lsr & (BTIF_LSR_TEMT_BIT | BTIF_LSR_THRE_BIT)) ? true : false;
+  1337          return b_ret;
+  1338  }
+  1339  #endif
+  1340
+  1341  int hal_btif_pm_ops(struct _MTK_BTIF_INFO_STR_ *p_btif_info,
+  1342                      enum _MTK_BTIF_PM_OPID_ opid)
+  1343  {
+  1344          int i_ret = -1;
+  1345
+  1346          BTIF_DBG_FUNC("op id: %d\n", opid);
+  1347          switch (opid) {
+  1348          case BTIF_PM_DPIDLE_EN:
+  1349                  i_ret = 0;
+  1350                  break;
+  1351          case BTIF_PM_DPIDLE_DIS:
+  1352                  i_ret = 0;
+  1353                  break;
+  1354          case BTIF_PM_SUSPEND:
+  1355                  i_ret = 0;
+  1356                  break;
+  1357          case BTIF_PM_RESUME:
+  1358                  i_ret = 0;
+  1359                  break;
+  1360          case BTIF_PM_RESTORE_NOIRQ:{
+  1361                          unsigned int flag = 0;
+  1362                          struct _MTK_BTIF_IRQ_STR_ *p_irq = p_btif_info->p_irq;
+  1363
+  1364  #ifdef CONFIG_OF
+  1365                          flag = p_irq->irq_flags;
+  1366  #else
+  1367                          switch (p_irq->sens_type) {
+  1368                          case IRQ_SENS_EDGE:
+  1369                                  if (p_irq->edge_type == IRQ_EDGE_FALL)
+  1370                                          flag = IRQF_TRIGGER_FALLING;
+  1371                                  else if (p_irq->edge_type == IRQ_EDGE_RAISE)
+  1372                                          flag = IRQF_TRIGGER_RISING;
+  1373                                  else if (p_irq->edge_type == IRQ_EDGE_BOTH)
+  1374                                          flag = IRQF_TRIGGER_RISING |
+  1375                                              IRQF_TRIGGER_FALLING;
+  1376                                  else
+  1377                                          flag = IRQF_TRIGGER_FALLING;
+  1378                                  break;
+  1379                          case IRQ_SENS_LVL:
+  1380                                  if (p_irq->lvl_type == IRQ_LVL_LOW)
+  1381                                          flag = IRQF_TRIGGER_LOW;
+  1382                                  else if (p_irq->lvl_type == IRQ_LVL_HIGH)
+  1383                                          flag = IRQF_TRIGGER_HIGH;
+  1384                                  else
+  1385                                          flag = IRQF_TRIGGER_LOW;
+  1386                                  break;
+  1387                          default:
+  1388                                  flag = IRQF_TRIGGER_LOW;
+  1389                                  break;
+  1390                          }
+  1391  #endif
+  1392  /* irq_set_irq_type(p_irq->irq_id, flag); */
+  1393                          i_ret = 0;
+  1394                  }
+  1395                  break;
+  1396          default:
+  1397                  i_ret = ERR_INVALID_PAR;
+  1398                  break;
+  1399          }
+  1400
+  1401          return i_ret;
+  1402  }
+  1403  void mtk_btif_read_cpu_sw_rst_debug_plat(void)
+  1404  {
+  1405  #define CONSYS_AP2CONN_WAKEUP_OFFSET    0x00000064
+зд[??root@debian:~/kernel-source/cactus]
+юд# grep -n -C 3 '\bflag\b' drivers/misc/mediatek/btif/common/btif_plat.c
+180-static int _get_btif_tx_fifo_room(struct _MTK_BTIF_INFO_STR_ *p_btif_info)
+181-{
+182-    int i_ret = 0;
+183:    unsigned long flag = 0;
+184-
+185:    spin_lock_irqsave(&(p_btif_info->tx_fifo_spinlock), flag);
+186-    if (p_btif_info->p_tx_fifo == NULL)
+187-            i_ret = 0;
+188-    else
+189-            i_ret = kfifo_avail(p_btif_info->p_tx_fifo);
+190:    spin_unlock_irqrestore(&(p_btif_info->tx_fifo_spinlock), flag);
+191-    BTIF_DBG_FUNC("tx kfifo:0x%p, available room:%d\n",
+192-                    p_btif_info->p_tx_fifo, i_ret);
+193-    return i_ret;
+--
+225-    /* get the interrupt line behaviour */
+226-    if (of_property_read_u32_array(node, "interrupts", irq_info,
+227-                    ARRAY_SIZE(irq_info))) {
+228:            BTIF_ERR_FUNC("get interrupt flag from DTS fail\n");
+229-    } else {
+230-            mtk_btif_info.p_irq->irq_flags = irq_info[2];
+231:            BTIF_INFO_FUNC("get interrupt flag(0x%x)\n",
+232-                            mtk_btif_info.p_irq->irq_flags);
+233-    }
+234-
+--
+339- *  0 means success, negative means fail
+340- *****************************************************************************/
+341-int hal_btif_clk_ctrl(struct _MTK_BTIF_INFO_STR_ *p_btif,
+342:                  enum _ENUM_CLOCK_CTRL_ flag)
+343-{
+344-/*In MTK BTIF, there's only one global CG on AP_DMA, no sub channel's CG bit*/
+345-/*according to Artis's comment, clock of DMA and BTIF is default off,*/
+--
+359-
+360-#if MTK_BTIF_ENABLE_CLK_REF_COUNTER
+361-
+362:    if (flag == CLK_OUT_ENABLE) {
+363-            if (atomic_inc_return(&s_clk_ref) == 1) {
+364-#if defined(CONFIG_MTK_CLKMGR)
+365-                    i_ret = enable_clock(MTK_BTIF_CG_BIT, BTIF_USER_ID);
+--
+372-                                    ("enable_clock failed, ret:%d", i_ret);
+373-                    }
+374-            }
+375:    } else if (flag == CLK_OUT_DISABLE) {
+376-            if (atomic_dec_return(&s_clk_ref) == 0) {
+377-#if defined(CONFIG_MTK_CLKMGR)
+378-                    i_ret = disable_clock(MTK_BTIF_CG_BIT, BTIF_USER_ID);
+--
+387-            }
+388-    } else {
+389-            i_ret = ERR_INVALID_PAR;
+390:            BTIF_ERR_FUNC("invalid  clock ctrl flag (%d)\n", flag);
+391-    }
+392-
+393-#else
+394-
+395:    if (status == flag) {
+396-            i_ret = 0;
+397-            BTIF_DBG_FUNC("btif clock already %s\n",
+398-                          CLK_OUT_ENABLE ==
+399-                          status ? "enabled" : "disabled");
+400-    } else {
+401:            if (flag == CLK_OUT_ENABLE) {
+402-#if defined(CONFIG_MTK_CLKMGR)
+403-                    i_ret = enable_clock(MTK_BTIF_CG_BIT, BTIF_USER_ID);
+404-#else
+405-                    BTIF_DBG_FUNC("[CCF]enable clk_btif\n");
+406-                    i_ret = clk_enable(clk_btif);
+407-#endif /* defined(CONFIG_MTK_CLKMGR) */
+408:                    status = (i_ret == 0) ? flag : status;
+409-                    if (i_ret) {
+410-                            BTIF_WARN_FUNC
+411-                                    ("enable_clock failed, ret:%d", i_ret);
+412-                    }
+413:            } else if (flag == CLK_OUT_DISABLE) {
+414-#if defined(CONFIG_MTK_CLKMGR)
+415-                    i_ret = disable_clock(MTK_BTIF_CG_BIT, BTIF_USER_ID);
+416:                    status = (i_ret == 0) ? flag : status;
+417-                    if (i_ret) {
+418-                            BTIF_WARN_FUNC
+419-                                    ("disable_clock failed, ret:%d", i_ret);
+--
+424-#endif /* defined(CONFIG_MTK_CLKMGR) */
+425-            } else {
+426-                    i_ret = ERR_INVALID_PAR;
+427:                    BTIF_ERR_FUNC("invalid  clock ctrl flag (%d)\n", flag);
+428-            }
+429-    }
+430-#endif
+--
+435-
+436-#else
+437-
+438:    status = flag;
+439-#endif
+440-
+441-    i_ret = 0;
+--
+445-
+446-#if MTK_BTIF_ENABLE_CLK_REF_COUNTER
+447-    if (i_ret == 0) {
+448:            BTIF_DBG_FUNC("btif clock %s\n", flag == CLK_OUT_ENABLE ?
+449-                            "enabled" : "disabled");
+450-    } else {
+451-            BTIF_ERR_FUNC("%s btif clock failed, ret(%d)\n",
+452:                            flag == CLK_OUT_ENABLE ? "enable" : "disable",
+453-                            i_ret);
+454-    }
+455-#else
+456-
+457-    if (i_ret == 0) {
+458:            BTIF_DBG_FUNC("btif clock %s\n", flag == CLK_OUT_ENABLE ?
+459-                            "enabled" : "disabled");
+460-    } else {
+461-            BTIF_ERR_FUNC("%s btif clock failed, ret(%d)\n",
+462:                            flag == CLK_OUT_ENABLE ? "enable" : "disable",
+463-                            i_ret);
+464-    }
+465-#endif
+--
+907-    unsigned long base = p_btif->base;
+908-    char local_buf[BTIF_TX_FIFO_SIZE];
+909-    char *p_data = local_buf;
+910:    unsigned long flag = 0;
+911-
+912-    struct kfifo *p_tx_fifo = p_btif->p_tx_fifo;
+913-
+--
+928-            ava_len = 0;
+929-            goto ret;
+930-    }
+931:    spin_lock_irqsave(&(p_btif->tx_fifo_spinlock), flag);
+932-    how_many = kfifo_out(p_tx_fifo, local_buf, ava_len);
+933:    spin_unlock_irqrestore(&(p_btif->tx_fifo_spinlock), flag);
+934-    BTIF_DBG_FUNC("BTIF tx size %d done, left:%d\n", how_many,
+935-                  kfifo_avail(p_tx_fifo));
+936-    while (how_many--)
+937-            btif_reg_sync_writeb(*(p_data++), BTIF_THR(base));
+938-
+939:    spin_lock_irqsave(&(p_btif->tx_fifo_spinlock), flag);
+940:/*clear Tx enable flag if necessary*/
+941-    if (kfifo_is_empty(p_tx_fifo)) {
+942-            hal_btif_tx_ier_ctrl(p_btif, false);
+943-            BTIF_DBG_FUNC("BTIF tx FIFO is empty\n");
+944-    }
+945:    spin_unlock_irqrestore(&(p_btif->tx_fifo_spinlock), flag);
+946-ret:
+947-#else
+948:/*clear Tx enable flag*/
+949-    hal_btif_tx_ier_ctrl(p_btif, false);
+950-#endif
+951-    i_ret = 0;
+--
+1047-   sent_len = buf_len <= ava_len ? buf_len : ava_len;
+1048-   if (sent_len > 0) {
+1049-           int enqueue_len = 0;
+1050:           unsigned long flag = 0;
+1051-
+1052:           spin_lock_irqsave(&(p_btif->tx_fifo_spinlock), flag);
+1053-           enqueue_len = kfifo_in(p_btif->p_tx_fifo,
+1054-                                  (unsigned char *)p_buf, sent_len);
+1055-           if (sent_len != enqueue_len) {
+--
+1060-           mb(); /* for btif send data */
+1061-/*enable BTIF Tx IRQ*/
+1062-           hal_btif_tx_ier_ctrl(p_btif, true);
+1063:           spin_unlock_irqrestore(&(p_btif->tx_fifo_spinlock), flag);
+1064-           BTIF_DBG_FUNC("enqueue len:%d\n", enqueue_len);
+1065-   } else {
+1066-           i_ret = 0;
+--
+1156- *  dump BTIF module's information when needed
+1157- * PARAMETERS
+1158- *  p_base   [IN]        BTIF module's base address
+1159: *  flag     [IN]        register id flag
+1160- * RETURNS
+1161- *  0 means success, negative means fail
+1162- *****************************************************************************/
+1163-int hal_btif_dump_reg(struct _MTK_BTIF_INFO_STR_ *p_btif,
+1164:                 enum _ENUM_BTIF_REG_ID_ flag)
+1165-{
+1166-/*Chaozhong: To be implement*/
+1167-   int i_ret = -1;
+--
+1187-   lsr = BTIF_READ32(BTIF_LSR(base));
+1188-   dma_en = BTIF_READ32(BTIF_DMA_EN(base));
+1189-
+1190:   switch (flag) {
+1191-   case REG_ALL:
+1192-           /*
+1193-            * here we omit 1st register which is THR/RBR register to avoid
+--
+1221- * FUNCTION
+1222- *  hal_btif_is_tx_complete
+1223- * DESCRIPTION
+1224: *  get tx complete flag
+1225- * PARAMETERS
+1226- *  p_base   [IN]        BTIF module's base address
+1227- * RETURNS
+--
+1253-       (tx_empty && (tx_irq_disable == 0) && (rx_dr == 0)) ? true : false;
+1254-   if (!b_ret) {
+1255-           BTIF_DBG_FUNC
+1256:               ("BTIF flag, tx_empty:%d, rx_dr:%d, tx_irq_disable:%d\n",
+1257-                tx_empty, rx_dr, tx_irq_disable);
+1258-   }
+1259-#if NEW_TX_HANDLING_SUPPORT
+1260-   spin_lock_irqsave(&(p_btif->tx_fifo_spinlock), flags);
+1261:/*clear Tx enable flag if necessary*/
+1262-   if (!(kfifo_is_empty(p_btif->p_tx_fifo))) {
+1263-           BTIF_DBG_FUNC("BTIF tx FIFO is not empty\n");
+1264-           b_ret = false;
+--
+1290-   unsigned long flags = 0;
+1291-
+1292-   spin_lock_irqsave(&(p_btif->tx_fifo_spinlock), flags);
+1293:/*clear Tx enable flag if necessary*/
+1294-   if (kfifo_is_full(p_btif->p_tx_fifo)) {
+1295-           BTIF_WARN_FUNC("BTIF tx FIFO is full\n");
+1296-           b_ret = false;
+--
+1358-           i_ret = 0;
+1359-           break;
+1360-   case BTIF_PM_RESTORE_NOIRQ:{
+1361:                   unsigned int flag = 0;
+1362-                   struct _MTK_BTIF_IRQ_STR_ *p_irq = p_btif_info->p_irq;
+1363-
+1364-#ifdef CONFIG_OF
+1365:                   flag = p_irq->irq_flags;
+1366-#else
+1367-                   switch (p_irq->sens_type) {
+1368-                   case IRQ_SENS_EDGE:
+1369-                           if (p_irq->edge_type == IRQ_EDGE_FALL)
+1370:                                   flag = IRQF_TRIGGER_FALLING;
+1371-                           else if (p_irq->edge_type == IRQ_EDGE_RAISE)
+1372:                                   flag = IRQF_TRIGGER_RISING;
+1373-                           else if (p_irq->edge_type == IRQ_EDGE_BOTH)
+1374:                                   flag = IRQF_TRIGGER_RISING |
+1375-                                       IRQF_TRIGGER_FALLING;
+1376-                           else
+1377:                                   flag = IRQF_TRIGGER_FALLING;
+1378-                           break;
+1379-                   case IRQ_SENS_LVL:
+1380-                           if (p_irq->lvl_type == IRQ_LVL_LOW)
+1381:                                   flag = IRQF_TRIGGER_LOW;
+1382-                           else if (p_irq->lvl_type == IRQ_LVL_HIGH)
+1383:                                   flag = IRQF_TRIGGER_HIGH;
+1384-                           else
+1385:                                   flag = IRQF_TRIGGER_LOW;
+1386-                           break;
+1387-                   default:
+1388:                           flag = IRQF_TRIGGER_LOW;
+1389-                           break;
+1390-                   }
+1391-#endif
+1392:/* irq_set_irq_type(p_irq->irq_id, flag); */
+1393-                   i_ret = 0;
+1394-           }
+1395-           break;
+зд[??root@debian:~/kernel-source/cactus]
+юд#
